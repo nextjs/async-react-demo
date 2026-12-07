@@ -25,7 +25,6 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 type CreateTaskState = {
-  key: number;
   title?: string;
   description?: string;
   error?: string;
@@ -56,39 +55,34 @@ function CreateTaskForm({ onSuccess }: { onSuccess: () => void }) {
   const [state, formAction, isPending] = useActionState<
     CreateTaskState,
     FormData
-  >(
-    async (prev, formData) => {
-      const title = String(formData.get("title") ?? "");
-      const description = String(formData.get("description") ?? "");
-      if (!title.trim()) {
-        return {
-          key: prev.key,
-          error: "Title is required",
-          title,
-          description,
-        };
-      }
-
-      await createTask({
+  >(async (_prev, formData) => {
+    const title = String(formData.get("title") ?? "");
+    const description = String(formData.get("description") ?? "");
+    if (!title.trim()) {
+      return {
+        error: "Title is required",
         title,
         description,
-        status: (formData.get("status") as Status) || "todo",
-        priority: (formData.get("priority") as Priority) || "medium",
-        assignee: (formData.get("assignee") as string) || ASSIGNEES[0],
-        labels: formData.getAll("label") as Label[],
-      });
+      };
+    }
 
-      startTransition(onSuccess);
-      toast.success("Task created");
-      return { key: prev.key + 1 };
-    },
-    { key: 0 },
-  );
+    await createTask({
+      title,
+      description,
+      status: (formData.get("status") as Status) || "todo",
+      priority: (formData.get("priority") as Priority) || "medium",
+      assignee: (formData.get("assignee") as string) || ASSIGNEES[0],
+      labels: formData.getAll("label") as Label[],
+    });
+
+    startTransition(onSuccess);
+    toast.success("Task created");
+    return {};
+  }, {});
 
   return (
     <form action={formAction}>
       <CreateTaskFormFields
-        key={state.key}
         title={state.title}
         description={state.description}
         error={state.error}

@@ -21,7 +21,7 @@ A Next.js task board demonstrating async React coordination — optimistic updat
 | Drag-and-drop | Card moves to target column instantly, reverts on failure | `useOptimistic` with reducer + `startTransition` |
 | Task card controls | Priority updates instantly on click | `useOptimistic` with updater function |
 | Label filter | Chip highlights immediately, board dims while filtered data loads | `useTransition` + `data-pending` + action props |
-| Create task modal | Button shows "Creating...", dialog closes with fresh board in one step | `useActionState` + key-based form reset + double `startTransition` |
+| Create task modal | Invalid submissions keep the draft; on success, the dialog closes as the board updates | `useActionState` + `defaultValue` + `startTransition` |
 | Comment form | New comment appears immediately while server catches up | Form `action` + `useOptimistic` list add |
 | Delete button | Comment card fades to 30% opacity during deletion | `useOptimistic(false)` + `data-pending` CSS |
 | Repeat navigation | Cached reads and runtime prefetch make navigations instant | `'use cache'` + `cacheTag` + `updateTag` + `unstable_prefetch` |
