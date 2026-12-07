@@ -3,7 +3,7 @@
 import { startTransition, useActionState, useState } from "react";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
-import { createTask } from "@/features/task/task-actions";
+import { createTask, type CreateTaskError } from "@/features/task/task-actions";
 import {
   ASSIGNEES,
   LABELS,
@@ -24,14 +24,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-type CreateTaskState = {
-  title?: string;
-  description?: string;
-  error?: string;
-};
-
 export function CreateTaskModal() {
   const [isOpen, setIsOpen] = useState(false);
+
+  function handleTaskCreated() {
+    // Keep the dialog open until the updated board is ready.
+    startTransition(() => setIsOpen(false));
+    toast.success("Task created");
+  }
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
@@ -45,48 +45,38 @@ export function CreateTaskModal() {
           <DialogTitle>Create Task</DialogTitle>
         </DialogHeader>
 
-        <CreateTaskForm onSuccess={() => setIsOpen(false)} />
+        <CreateTaskForm onTaskCreated={handleTaskCreated} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function CreateTaskForm({ onSuccess }: { onSuccess: () => void }) {
-  const [state, formAction, isPending] = useActionState<
-    CreateTaskState,
-    FormData
-  >(async (_prev, formData) => {
-    const title = String(formData.get("title") ?? "");
-    const description = String(formData.get("description") ?? "");
-    if (!title.trim()) {
-      return {
-        error: "Title is required",
-        title,
-        description,
-      };
-    }
+function CreateTaskForm({ onTaskCreated }: { onTaskCreated: () => void }) {
+  const [state, formAction, isPending] = useActionState(
+    async (_previous: CreateTaskError | null, formData: FormData) => {
+      const result = await createTask(formData);
+      if (!result.success) return result;
 
-    await createTask({
-      title,
-      description,
-      status: (formData.get("status") as Status) || "todo",
-      priority: (formData.get("priority") as Priority) || "medium",
-      assignee: (formData.get("assignee") as string) || ASSIGNEES[0],
-      labels: formData.getAll("label") as Label[],
-    });
-
-    startTransition(onSuccess);
-    toast.success("Task created");
-    return {};
-  }, {});
+      onTaskCreated();
+      return null;
+    },
+    null,
+  );
+  const { title: titleErrors, ...otherErrors } = state?.errors ?? {};
+  const formError = Object.values(otherErrors).flat()[0];
 
   return (
     <form action={formAction}>
       <CreateTaskFormFields
-        title={state.title}
-        description={state.description}
-        error={state.error}
+        title={state?.values.title}
+        description={state?.values.description}
+        error={titleErrors?.[0]}
       />
+      {formError && (
+        <p role="alert" className="mt-1 text-xs text-red-400">
+          {formError}
+        </p>
+      )}
 
       <DialogFooter className="mt-4">
         <Button type="submit" disabled={isPending} className="sm:w-auto w-full">
@@ -101,7 +91,11 @@ function CreateTaskFormFields({
   title,
   description,
   error,
-}: Pick<CreateTaskState, "title" | "description" | "error">) {
+}: {
+  title?: string;
+  description?: string;
+  error?: string;
+}) {
   const [status, setStatus] = useState<Status>("todo");
   const [priority, setPriority] = useState<Priority>("medium");
   const [assignee, setAssignee] = useState<Assignee>(ASSIGNEES[0]);
@@ -154,9 +148,9 @@ function CreateTaskFormFields({
           name="title"
           placeholder="Task title..."
           defaultValue={title}
+          aria-required="true"
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? "create-task-title-error" : undefined}
-          required
         />
         {error && (
           <p

@@ -8,7 +8,6 @@ import {
   PRIORITY_CYCLE,
   type Assignee,
   type Comment,
-  type Label,
   type Priority,
   type Status,
 } from "@/lib/data";
@@ -28,7 +27,7 @@ import { delay } from "@/lib/utils";
 const DEFAULT_USER = "You";
 
 const createTaskSchema = z.object({
-  title: z.string().min(1, "Title is required"),
+  title: z.string().trim().min(1, "Title is required"),
   description: z.string().optional().default(""),
   status: z.enum(["todo", "in-progress", "done"]).default("todo"),
   priority: z.enum(["low", "medium", "high"]).default("medium"),
@@ -36,21 +35,37 @@ const createTaskSchema = z.object({
   labels: z.array(z.enum(LABELS)).default([]),
 });
 
-export async function createTask(data: {
-  title: string;
-  description: string;
-  status: Status;
-  priority: Priority;
-  assignee: string;
-  labels: Label[];
-}) {
-  await delay(600);
+export type CreateTaskError = {
+  success: false;
+  values: { title: string; description: string };
+  errors: z.inferFlattenedErrors<typeof createTaskSchema>["fieldErrors"];
+};
 
-  const parsed = createTaskSchema.safeParse(data);
+export async function createTask(
+  formData: FormData,
+): Promise<{ success: true } | CreateTaskError> {
+  const title = formData.get("title");
+  const description = formData.get("description");
+  const parsed = createTaskSchema.safeParse({
+    title: title ?? "",
+    description: description ?? undefined,
+    status: formData.get("status") ?? undefined,
+    priority: formData.get("priority") ?? undefined,
+    assignee: formData.get("assignee") ?? undefined,
+    labels: formData.getAll("label"),
+  });
   if (!parsed.success) {
-    return { success: false as const, error: parsed.error.issues[0].message };
+    return {
+      success: false,
+      values: {
+        title: typeof title === "string" ? title : "",
+        description: typeof description === "string" ? description : "",
+      },
+      errors: z.flattenError(parsed.error).fieldErrors,
+    };
   }
 
+  await delay(600);
   const task = {
     id: await getNextTaskId(),
     ...parsed.data,
@@ -58,7 +73,7 @@ export async function createTask(data: {
   };
   await insertTask(task);
   updateTag("tasks");
-  return { success: true as const, task };
+  return { success: true };
 }
 
 export async function cyclePriority(taskId: string): Promise<Priority | null> {
