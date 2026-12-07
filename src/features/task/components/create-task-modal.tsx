@@ -24,29 +24,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
+type CreateTaskState = {
+  key: number;
+  title?: string;
+  description?: string;
+  error?: string;
+};
+
 export function CreateTaskModal() {
   const [isOpen, setIsOpen] = useState(false);
-
-  const [{ key }, formAction, isPending] = useActionState(
-    async (prev: { key: number }, formData: FormData) => {
-      const title = formData.get("title") as string;
-      if (!title.trim()) return prev;
-
-      await createTask({
-        title,
-        description: formData.get("description") as string,
-        status: (formData.get("status") as Status) || "todo",
-        priority: (formData.get("priority") as Priority) || "medium",
-        assignee: (formData.get("assignee") as string) || ASSIGNEES[0],
-        labels: formData.getAll("label") as Label[],
-      });
-
-      startTransition(() => setIsOpen(false));
-      toast.success("Task created");
-      return { key: prev.key + 1 };
-    },
-    { key: 0 },
-  );
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
@@ -60,25 +46,68 @@ export function CreateTaskModal() {
           <DialogTitle>Create Task</DialogTitle>
         </DialogHeader>
 
-        <form action={formAction}>
-          <CreateTaskFormFields key={key} />
-
-          <DialogFooter className="mt-4">
-            <Button
-              type="submit"
-              disabled={isPending}
-              className="sm:w-auto w-full"
-            >
-              {isPending ? "Creating..." : "Create Task"}
-            </Button>
-          </DialogFooter>
-        </form>
+        <CreateTaskForm onSuccess={() => setIsOpen(false)} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function CreateTaskFormFields() {
+function CreateTaskForm({ onSuccess }: { onSuccess: () => void }) {
+  const [state, formAction, isPending] = useActionState<
+    CreateTaskState,
+    FormData
+  >(
+    async (prev, formData) => {
+      const title = String(formData.get("title") ?? "");
+      const description = String(formData.get("description") ?? "");
+      if (!title.trim()) {
+        return {
+          key: prev.key,
+          error: "Title is required",
+          title,
+          description,
+        };
+      }
+
+      await createTask({
+        title,
+        description,
+        status: (formData.get("status") as Status) || "todo",
+        priority: (formData.get("priority") as Priority) || "medium",
+        assignee: (formData.get("assignee") as string) || ASSIGNEES[0],
+        labels: formData.getAll("label") as Label[],
+      });
+
+      startTransition(onSuccess);
+      toast.success("Task created");
+      return { key: prev.key + 1 };
+    },
+    { key: 0 },
+  );
+
+  return (
+    <form action={formAction}>
+      <CreateTaskFormFields
+        key={state.key}
+        title={state.title}
+        description={state.description}
+        error={state.error}
+      />
+
+      <DialogFooter className="mt-4">
+        <Button type="submit" disabled={isPending} className="sm:w-auto w-full">
+          {isPending ? "Creating..." : "Create Task"}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+function CreateTaskFormFields({
+  title,
+  description,
+  error,
+}: Pick<CreateTaskState, "title" | "description" | "error">) {
   const [status, setStatus] = useState<Status>("todo");
   const [priority, setPriority] = useState<Priority>("medium");
   const [assignee, setAssignee] = useState<Assignee>(ASSIGNEES[0]);
@@ -120,15 +149,45 @@ function CreateTaskFormFields() {
       ))}
 
       <div>
-        <label className="mb-1.5 block text-[12px] text-white/65">Title</label>
-        <Input name="title" placeholder="Task title..." required />
+        <label
+          htmlFor="create-task-title"
+          className="mb-1.5 block text-[12px] text-white/65"
+        >
+          Title
+        </label>
+        <Input
+          id="create-task-title"
+          name="title"
+          placeholder="Task title..."
+          defaultValue={title}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? "create-task-title-error" : undefined}
+          required
+        />
+        {error && (
+          <p
+            id="create-task-title-error"
+            role="alert"
+            className="mt-1 text-xs text-red-400"
+          >
+            {error}
+          </p>
+        )}
       </div>
 
       <div>
-        <label className="mb-1.5 block text-[12px] text-white/65">
+        <label
+          htmlFor="create-task-description"
+          className="mb-1.5 block text-[12px] text-white/65"
+        >
           Description
         </label>
-        <Input name="description" placeholder="Describe the task..." />
+        <Input
+          id="create-task-description"
+          name="description"
+          placeholder="Describe the task..."
+          defaultValue={description}
+        />
       </div>
 
       <div>
