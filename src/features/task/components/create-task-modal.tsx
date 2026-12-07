@@ -27,9 +27,8 @@ import { cn } from "@/lib/utils";
 export function CreateTaskModal() {
   const [isOpen, setIsOpen] = useState(false);
 
-  function handleTaskCreated() {
-    // Keep the dialog open until the updated board is ready.
-    startTransition(() => setIsOpen(false));
+  function taskCreatedAction() {
+    setIsOpen(false);
     toast.success("Task created");
   }
 
@@ -45,19 +44,24 @@ export function CreateTaskModal() {
           <DialogTitle>Create Task</DialogTitle>
         </DialogHeader>
 
-        <CreateTaskForm onTaskCreated={handleTaskCreated} />
+        <CreateTaskForm successAction={taskCreatedAction} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function CreateTaskForm({ onTaskCreated }: { onTaskCreated: () => void }) {
+function CreateTaskForm({
+  successAction,
+}: {
+  successAction: () => void | Promise<void>;
+}) {
   const [state, formAction, isPending] = useActionState(
     async (_previous: CreateTaskError | null, formData: FormData) => {
       const result = await createTask(formData);
       if (!result.success) return result;
 
-      onTaskCreated();
+      // Re-enter the transition after the await so success UI commits with the board update.
+      startTransition(successAction);
       return null;
     },
     null,
